@@ -1058,4 +1058,31 @@ describe('type guarantees (tsc-verified)', () => {
     )
     void _app
   })
+
+  it('a pre-built handler with an optional ctx is checked against the contribution', () => {
+    // An optional `ctx` declaring optional keys is the shape of every produced
+    // handler with no prerequisites, so nested stacks hand their outer layer one.
+    const withA = passing('alpha', { v: 1 })
+    const readsString = async (
+      _req: Request,
+      ctx?: { alpha?: { v: string } },
+    ) => Response.json({ v: ctx?.alpha?.v })
+    const readsNumber = async (
+      _req: Request,
+      ctx?: { alpha?: { v: number } },
+    ) => Response.json({ v: ctx?.alpha?.v })
+
+    // @ts-expect-error — alpha.v is a number, the handler expects a string
+    const _bad = withA(readsString)
+    void _bad
+    const _ok = withA(readsNumber) satisfies FetchHandler
+    void _ok
+  })
+
+  it('an explicit upstream type argument must be an object', () => {
+    const withA = passing('alpha', { v: 1 })
+    // @ts-expect-error — a string is not a context
+    const _bad = withA<string>(innerOk)
+    void _bad
+  })
 })

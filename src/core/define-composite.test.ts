@@ -226,6 +226,18 @@ describe('defineComposite — types (tsc-verified)', () => {
     void _ok
   })
 
+  it('checks a pre-built handler with an optional ctx against its contributions', () => {
+    const composite = defineComposite({
+      build: (config: { n: number }) => [passing('a', config.n)()] as const,
+    })
+    const readsString = async (_req: Request, ctx?: { a?: string }) =>
+      Response.json({ a: ctx?.a })
+
+    // @ts-expect-error — a is a number, the handler expects a string
+    const _bad = composite({ n: 1 }, readsString)
+    void _bad
+  })
+
   it('cannot declare a key no part contributes', () => {
     defineComposite({
       build: () => [passing('a', 1)()] as const,
