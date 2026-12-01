@@ -12,3 +12,11 @@ it('the built engine serves a pipeline inside workerd', async () => {
     isCtx: true,
   })
 })
+
+it('bufferRequestInPlace makes a workerd Request body readable twice', async () => {
+  const res = await SELF.fetch('http://example.com/in-place', {
+    method: 'POST',
+    body: '{"a":1}',
+  })
+  expect(await res.json()).toEqual({ peeked: '{"a":1}', route: { a: 1 } })
+})
