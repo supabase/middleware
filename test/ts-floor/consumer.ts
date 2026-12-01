@@ -214,3 +214,11 @@ void _single
 // @ts-expect-error — 'alpha' is not an object; use SingleKeyEntry or a record
 type _Bad = Entry<'alpha', Record<never, never>>
 void 0 as unknown as _Bad
+
+// A pre-built handler with an optional `ctx` and an optional key is still
+// checked against what the middleware contributes, through the published
+// `.d.ts`. This shape is what a nested stack hands its outer layer.
+const readsString = async (_req: Request, ctx?: { alpha?: { v: string } }) =>
+  Response.json({ v: ctx?.alpha?.v })
+// @ts-expect-error — alpha.v is a number, the handler expects a string
+void withA(readsString)
