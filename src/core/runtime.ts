@@ -208,8 +208,10 @@ const BUFFERED_METHODS = new Set([
  * any form:
  *
  * - `arrayBuffer` / `bytes` / `blob` / `text` / `json` / **`formData`** all read
- *   from the one cached read (`formData` is parsed from the cached bytes using
- *   the request's `content-type`).
+ *   from the one cached read and return what the native `Request` would (the
+ *   request's `content-type` gives the blob's type and parses a form). Each call
+ *   returns its own copy, so a reader that writes into or detaches its bytes
+ *   leaves every later read intact.
  * - **`clone()`** returns another handle over the same cache — reading either
  *   yields the same body; `headers` / `url` / `method` / `signal` / … forward to
  *   the real request, and `proxy instanceof Request` stays true.
@@ -236,24 +238,45 @@ const BUFFERED_METHODS = new Set([
  * const request = isContext(arg) || !req.body ? req : bufferRequest(req)
  * ```
  *
+ * Use this when the caller can hand the returned proxy on (the entry call, or a
+ * framework that lets middleware replace the request, such as Hono's
+ * `c.req.raw` or H3's `event.req`). When the framework hands the route the same
+ * `Request` object its middleware saw, use {@link bufferRequestInPlace}.
+ *
  * @category Composition
  */
 export function bufferRequest(req: Request): Request {
+  return bufferedProxy(req, bufferedReaders(req, req.arrayBuffer.bind(req)))
+}
+
+type BufferedReaders = Record<string, () => Promise<unknown>>
+
+/** The body readers {@link bufferRequest} and {@link bufferRequestInPlace} share. */
+function bufferedReaders(
+  req: Request,
+  readOnce: () => Promise<ArrayBuffer>,
+): BufferedReaders {
   let buffer: Promise<ArrayBuffer> | undefined
-  const arrayBuffer = (): Promise<ArrayBuffer> => (buffer ??= req.arrayBuffer())
-  const text = async (): Promise<string> =>
-    new TextDecoder().decode(await arrayBuffer())
-  const cached: Record<string, () => Promise<unknown>> = {
-    arrayBuffer,
-    text,
-    json: async () => JSON.parse(await text()) as unknown,
-    bytes: async () => new Uint8Array(await arrayBuffer()),
-    blob: async () => new Blob([await arrayBuffer()]),
-    // Parse the cached bytes with the request's content-type (multipart /
-    // urlencoded), so a form body survives an upstream read.
-    formData: async () =>
-      new Response(await arrayBuffer(), { headers: req.headers }).formData(),
+  // Every read goes through a fresh `Response` over the cached bytes. Its
+  // constructor copies them, so no reader can write into or detach the cache,
+  // and with the request's headers each form decodes as the native `Request`
+  // would (the blob's type, form parsing, the UTF-8 BOM).
+  const body = async (): Promise<Response> =>
+    new Response(await (buffer ??= readOnce()), {
+      headers: req.headers,
+    })
+  return {
+    arrayBuffer: async () => (await body()).arrayBuffer(),
+    bytes: async () => new Uint8Array(await (await body()).arrayBuffer()),
+    blob: async () => (await body()).blob(),
+    text: async () => (await body()).text(),
+    json: async () => (await body()).json(),
+    formData: async () => (await body()).formData(),
   }
+}
+
+/** A proxy over `req` whose body readers and `clone()` share `cached`. */
+function bufferedProxy(req: Request, cached: BufferedReaders): Request {
   const handler: ProxyHandler<Request> = {
     get(target, prop) {
       if (typeof prop === 'string' && BUFFERED_METHODS.has(prop)) {
@@ -269,4 +292,47 @@ export function bufferRequest(req: Request): Request {
     },
   }
   return new Proxy(req, handler)
+}
+
+/** Marks a request whose readers {@link bufferRequestInPlace} already replaced. */
+const BUFFERED_IN_PLACE = Symbol.for('@supabase/middleware:buffered-in-place')
+
+/**
+ * Make a `Request` body readable more than once by redefining its body readers
+ * on the request object itself, and return the same request.
+ *
+ * {@link bufferRequest} returns a new proxy, which only helps when the caller
+ * can hand that proxy on. Some frameworks hand the route the same `Request`
+ * object their middleware saw, with no supported way to swap it: TanStack Start
+ * server routes and server functions, SvelteKit's `event.request`, and React
+ * Router's `request` in loaders and actions. A bridge for those calls this
+ * before running the stack, so an entry that reads the body (such as a webhook
+ * signature check) and the route's own `request.json()` both see it.
+ *
+ * The readers are the ones {@link bufferRequest} uses: the first read drains the
+ * stream into a cache, and each `arrayBuffer` / `bytes` / `blob` / `text` /
+ * `json` / `formData` call returns its own copy, decoded as the native
+ * `Request` would. `clone()` returns a {@link bufferRequest} proxy over the same
+ * cache. The same limit applies: reading the raw `req.body` stream bypasses the
+ * cache.
+ *
+ * A no-op when the request has no body, its body was already used, or it was
+ * already buffered in place.
+ *
+ * @category Composition
+ */
+export function bufferRequestInPlace(req: Request): Request {
+  if (!req.body || req.bodyUsed || BUFFERED_IN_PLACE in req) return req
+  // Bind the native reader before it is shadowed below.
+  const cached = bufferedReaders(req, req.arrayBuffer.bind(req))
+  const define = (name: PropertyKey, value: unknown) =>
+    Object.defineProperty(req, name, {
+      value,
+      configurable: true,
+      writable: true,
+    })
+  for (const [name, read] of Object.entries(cached)) define(name, read)
+  define('clone', () => bufferedProxy(req, cached))
+  define(BUFFERED_IN_PLACE, true)
+  return req
 }
