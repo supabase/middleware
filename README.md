@@ -157,7 +157,17 @@ runtimeName // 'node' | 'deno' | 'bun' | 'workerd' | … ('' when unknown) — v
 
 Host detection is delegated to [`std-env`](https://github.com/unjs/std-env) (which tracks the WinterCG Runtime Keys proposal), once at module load. On Cloudflare Workers, env bindings are not ambient — they arrive per request as the second `fetch` argument — so the entry call captures them module-scoped and `getEnv` reads them first, falling back to the host's global env (`process.env`, `Deno.env`). One consequence: on Workers, `getEnv` returns `undefined` at module top level, before the first request.
 
-Supported entry signatures are **`(request)`** and **`(request, env)`**. A third `fetch` argument — the Workers `ExecutionContext` (`waitUntil` / `passThroughOnException`) — is **not honored**: it's ignored with a one-time `console.warn`. The Deno target never passes one.
+Supported entry signatures are **`(request)`**, **`(request, env)`** and **`(request, env, executionContext)`**. The third `fetch` argument, the Workers `ExecutionContext`, is kept on the seeded context behind a symbol (not a `ctx` key), and `waitUntil` hands background work to it from any middleware or the handler:
+
+```ts
+import { waitUntil } from '@supabase/middleware'
+;async (req, ctx) => {
+  waitUntil(ctx, flushTelemetry()) // keeps the request alive after the response
+  return new Response('ok')
+}
+```
+
+When the host passed no execution context (the Deno target never passes one), `waitUntil` runs the promise unattached and logs a rejection, so middleware can call it on any host. `passThroughOnException` is not used.
 
 ## Request-side by default
 
