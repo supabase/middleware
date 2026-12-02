@@ -25,9 +25,9 @@ export { defineMiddleware } from './define-middleware.js'
 export type { IsAny, Middleware, NoConflict } from './define-middleware.js'
 export { pipeline } from './pipeline.js'
 export type { ValidateEntries } from './pipeline.js'
+export { getEnv } from './env.js'
 export {
   bufferRequest,
-  getEnv,
   isContext,
   runtimeName,
   seedContext,

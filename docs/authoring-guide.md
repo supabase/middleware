@@ -245,7 +245,7 @@ or a Workers bindings object. That is what keeps a middleware portable. But
 On Cloudflare Workers, env bindings are not ambient: they arrive per request as
 the second `fetch` argument, and the framework captures them when the host
 invokes the outermost handler. **Until the first request lands, `getEnv` returns
-`undefined` on Workers** (`src/core/runtime.ts` documents the resolution order).
+`undefined` on Workers** (`src/core/env.ts` documents the resolution order).
 The outer `(config) =>` stage runs at construction — typically at module top
 level — which is before that. So this is portable everywhere except the one
 runtime it most needs to be portable on:
