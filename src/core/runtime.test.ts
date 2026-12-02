@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
+import { getEnv } from './env.js'
 import {
   bufferRequest,
-  getEnv,
   isContext,
   runtimeName,
   seedContext,

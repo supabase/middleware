@@ -9,7 +9,7 @@ The package root exports:
 - **`pipeline` / `Entry`** — flat-array composition for _consumers_: `withFoo(config)` returns an `Entry`, and `pipeline(entries, handler)` folds the array into the nested calls described above. See the quick start below.
 - **`defineMiddleware`** — for _authors_ writing a new middleware. See the [authoring guide](../../docs/authoring-guide.md).
 - **`Middleware`** — the type a `defineMiddleware` call produces.
-- **`getEnv` / `runtimeName`** — portable environment access and the std-env-detected host name.
+- **`getEnv` / `runtimeName`** — portable environment access and the host name, detected the way std-env does.
 - **`seedContext`** — mint a marked base context (for hosts embedding the engine).
 - **`RuntimeName` / `BaseContext` / `Handler`** — the runtime/context types.
 - **`FetchHandler`** — the type of a stack handed to the host (the `fetch` export, `Deno.serve(app)`, …). Annotating the outermost handler with it (`… satisfies FetchHandler`) asserts the stack can be the `fetch` export, and is what turns on collision detection for nested handlers. Accumulation and `In` prerequisites need no annotation.
@@ -147,7 +147,7 @@ export default {
 | `Conflict<Key>`                             | Sentinel string the handler parameter resolves to when a middleware would shadow an upstream key.                                                                                                                                                           |
 | `NoConflict<Key, Base, Handler>`            | The collision check `Middleware` applies — `Handler` when `Key` is free on `Base`, the sentinel when it isn't.                                                                                                                                              |
 | `Middleware<Key, Config, In, Contribution>` | The shape of a middleware produced by `defineMiddleware`.                                                                                                                                                                                                   |
-| `getEnv(key)` / `runtimeName`               | Portable environment access (platform env first, host env fallback) and the std-env host name.                                                                                                                                                              |
+| `getEnv(key)` / `runtimeName`               | Portable environment access (platform env first, host env fallback) and the host name, detected the way std-env does.                                                                                                                                       |
 | `seedContext(platformArg?)`                 | Mint a marked base context — for hosts embedding the engine (e.g. `@supabase/server`).                                                                                                                                                                      |
 | `RuntimeName` / `BaseContext`               | The std-env host-name union and the base context type.                                                                                                                                                                                                      |
 
