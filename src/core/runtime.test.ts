@@ -207,6 +207,69 @@ describe('waitUntil', () => {
     }
   })
 
+  it('takes a second argument with a waitUntil method as the execution context', async () => {
+    // The shape of the Next.js `proxy(request, event)` event: no bindings,
+    // `waitUntil` on the prototype, and string fields of its own.
+    class FetchEvent {
+      sourcePage = '/proxy'
+      promises: Promise<unknown>[] = []
+      waitUntil(promise: Promise<unknown>) {
+        this.promises.push(promise)
+      }
+    }
+    const event = new FetchEvent()
+    const app = pipeline([withA()], async (_req, ctx) => {
+      waitUntil(ctx, Promise.resolve('from-handler'))
+      return Response.json(Object.keys(ctx))
+    }) as Fetch
+
+    seedContext({ BOUND: 'kept' })
+    try {
+      const res = await app(new Request('http://localhost/'), event)
+
+      expect(await res.json()).toEqual(['a'])
+      expect(await Promise.all(event.promises)).toEqual([
+        'from-middleware',
+        'from-handler',
+      ])
+      // The event is not the platform env: its fields are not readable through
+      // getEnv, and bindings captured earlier are still there.
+      expect(getEnv('sourcePage')).toBeUndefined()
+      expect(getEnv('BOUND')).toBe('kept')
+    } finally {
+      seedContext({})
+    }
+  })
+
+  it('prefers the third argument when both carry waitUntil', async () => {
+    const second = { waitUntil: vi.fn(), BOUND: 'binding' }
+    const third = { waitUntil: vi.fn() }
+    const promise = Promise.resolve()
+
+    try {
+      waitUntil(seedContext(second, third), promise)
+
+      expect(third.waitUntil).toHaveBeenCalledWith(promise)
+      expect(second.waitUntil).not.toHaveBeenCalled()
+      // With a real execution context in third position the second argument
+      // is the bindings object, as before.
+      expect(getEnv('BOUND')).toBe('binding')
+    } finally {
+      seedContext({})
+    }
+  })
+
+  it('still captures a second argument without waitUntil as the platform env', async () => {
+    try {
+      const ctx = seedContext({ BOUND: 'binding', waitUntil: 'not a function' })
+
+      expect(getEnv('BOUND')).toBe('binding')
+      expect(() => waitUntil(ctx, Promise.resolve())).not.toThrow()
+    } finally {
+      seedContext({})
+    }
+  })
+
   it('ignores a third argument without a waitUntil method', async () => {
     const ctx = seedContext(undefined, { passThroughOnException() {} })
     expect(Object.keys(ctx)).toEqual([])

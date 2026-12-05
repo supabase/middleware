@@ -189,6 +189,11 @@ function isExecutionContext(value: unknown): value is ExecutionContextLike {
  * Workers `ExecutionContext`), is kept on the seeded context behind a symbol so
  * {@link waitUntil} can reach it from any layer. It is not a `ctx` key either.
  *
+ * A host without a bindings argument can pass its execution context second, as
+ * Next.js does with the `proxy(request, event)` event. A second argument with a
+ * `waitUntil` method is therefore taken as the execution context and is not
+ * captured as the platform env.
+ *
  * Public so a host embedding the engine (e.g. `@supabase/server`) can mint a
  * valid upstream context and spread its own keys onto it.
  *
@@ -198,6 +203,15 @@ export function seedContext(
   platformArg?: unknown,
   executionContext?: unknown,
 ): BaseContext {
+  // Bindings never carry a `waitUntil` function, so an object that does is the
+  // host's execution context in the second position.
+  if (
+    !isExecutionContext(executionContext) &&
+    isExecutionContext(platformArg)
+  ) {
+    executionContext = platformArg
+    platformArg = undefined
+  }
   if (platformArg && typeof platformArg === 'object') {
     platformEnv = platformArg as Record<string, unknown>
   }
@@ -212,8 +226,9 @@ export function seedContext(
  * Keep the request alive until `promise` settles, without delaying the
  * response: flushing telemetry, writing an audit log, revalidating a cache.
  *
- * When the host passed an execution context as the third `fetch` argument (the
- * Cloudflare Workers `ExecutionContext`), this calls its `waitUntil`. Otherwise
+ * When the host passed an execution context, as the third `fetch` argument (the
+ * Cloudflare Workers `ExecutionContext`) or as the second (the Next.js `proxy`
+ * event), this calls its `waitUntil`. Otherwise
  * the promise runs unattached and a rejection is logged instead of surfacing as
  * an unhandled rejection, so a middleware or handler can call it on any host.
  * Hosts that end the invocation with the response (most serverless functions

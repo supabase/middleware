@@ -167,6 +167,8 @@ import { waitUntil } from '@supabase/middleware'
 }
 ```
 
+A host without a bindings argument can pass its execution context second, as Next.js does with the `proxy(request, event)` event. A second argument with a `waitUntil` method is taken as the execution context, so `waitUntil` reaches it there too, and it is not captured as the platform env.
+
 When the host passed no execution context (the Deno target never passes one), `waitUntil` runs the promise unattached and logs a rejection, so middleware can call it on any host. `passThroughOnException` is not used.
 
 ## Request-side by default
