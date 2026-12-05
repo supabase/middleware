@@ -1,6 +1,6 @@
 ---
 name: supabase-middleware
-description: Use when writing or modifying a Web Fetch handler that composes cross-cutting concerns with `@supabase/middleware` — CORS, feature flags, auth, rate limiting, logging — on Deno, Supabase Edge Functions, Cloudflare Workers, Bun, or Node. Trigger **before** writing or editing any file that imports from `@supabase/middleware` or a subpath (`/cors`, `/feature-flag`); calls `pipeline`, `defineMiddleware`, `getEnv`, `runtimeName`, or `seedContext`; or annotates a handler with `satisfies FetchHandler`. Also trigger during planning — if a plan mentions any of the above, load this skill before drafting code. Also trigger when porting middleware idioms that do not apply here: `app.use()` registries, `next()` chains, Express/Koa/Hono middleware being translated, or hand-rolled `(req) => wrapper(wrapper(handler))` nesting.
+description: Use when writing or modifying a Web Fetch handler that composes cross-cutting concerns with `@supabase/middleware` — CORS, feature flags, auth, rate limiting, logging — on Deno, Supabase Edge Functions, Cloudflare Workers, Bun, or Node. Trigger **before** writing or editing any file that imports from `@supabase/middleware` or a subpath (`/cors`, `/feature-flag`, `/timing`); calls `pipeline`, `defineMiddleware`, `getEnv`, `runtimeName`, or `seedContext`; or annotates a handler with `satisfies FetchHandler`. Also trigger during planning — if a plan mentions any of the above, load this skill before drafting code. Also trigger when porting middleware idioms that do not apply here: `app.use()` registries, `next()` chains, Express/Koa/Hono middleware being translated, or hand-rolled `(req) => wrapper(wrapper(handler))` nesting.
 ---
 
 # @supabase/middleware
@@ -50,15 +50,15 @@ export default {
 
 Paths are repo-relative. When `@supabase/middleware` is installed as a dependency, prefix them with `node_modules/@supabase/middleware/` — the same files ship in the package.
 
-| Question                                                               | Doc                                                                      |
-| ---------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| How do I compose a stack? What is on `ctx`?                            | `src/core/README.md`                                                     |
-| When is `satisfies FetchHandler` required, and what breaks without it? | `src/core/README.md`                                                     |
-| A middleware needs to see the response too                             | `src/core/README.md` (response seam), `src/middleware/cors/README.md`    |
-| How do I write and publish my own middleware?                          | `docs/authoring-guide.md`, and the `create-supabase-middleware` skill    |
-| How do I add a built-in to this repo?                                  | `src/middleware/README.md`                                               |
-| Environment access, runtime differences, Workers `env`                 | `README.md`                                                              |
-| Config for the bundled middleware                                      | `src/middleware/feature-flag/README.md`, `src/middleware/cors/README.md` |
-| Full API reference                                                     | <https://supabase.github.io/middleware/>                                 |
+| Question                                                               | Doc                                                                                                         |
+| ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| How do I compose a stack? What is on `ctx`?                            | `src/core/README.md`                                                                                        |
+| When is `satisfies FetchHandler` required, and what breaks without it? | `src/core/README.md`                                                                                        |
+| A middleware needs to see the response too                             | `src/core/README.md` (response seam), `src/middleware/cors/README.md`, `src/middleware/timing/README.md`    |
+| How do I write and publish my own middleware?                          | `docs/authoring-guide.md`, and the `create-supabase-middleware` skill                                       |
+| How do I add a built-in to this repo?                                  | `src/middleware/README.md`                                                                                  |
+| Environment access, runtime differences, Workers `env`                 | `README.md`                                                                                                 |
+| Config for the bundled middleware                                      | `src/middleware/feature-flag/README.md`, `src/middleware/cors/README.md`, `src/middleware/timing/README.md` |
+| Full API reference                                                     | <https://supabase.github.io/middleware/>                                                                    |
 
 Release history and current status: <https://github.com/supabase/middleware/releases>.
