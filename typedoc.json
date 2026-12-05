@@ -3,7 +3,8 @@
   "entryPoints": [
     "src/index.ts",
     "src/middleware/feature-flag/index.ts",
-    "src/middleware/cors/index.ts"
+    "src/middleware/cors/index.ts",
+    "src/middleware/timing/index.ts"
   ],
   "out": "api-docs",
   "json": "api-docs/spec.json",
@@ -21,7 +22,8 @@
     "src/core/README.md",
     "src/middleware/README.md",
     "src/middleware/cors/README.md",
-    "src/middleware/feature-flag/README.md"
+    "src/middleware/feature-flag/README.md",
+    "src/middleware/timing/README.md"
   ],
   "highlightLanguages": [
     "typescript",

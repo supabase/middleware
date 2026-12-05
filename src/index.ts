@@ -10,6 +10,7 @@
  *
  * - `@supabase/middleware/feature-flag`
  * - `@supabase/middleware/cors`
+ * - `@supabase/middleware/timing`
  *
  * @packageDocumentation
  */
