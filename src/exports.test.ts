@@ -21,6 +21,7 @@ describe('public API surface', () => {
       'pipeline',
       'runtimeName',
       'seedContext',
+      'waitUntil',
     ])
   })
 
@@ -34,6 +35,7 @@ describe('public API surface', () => {
       'pipeline',
       'runtimeName',
       'seedContext',
+      'waitUntil',
     ])
   })
 

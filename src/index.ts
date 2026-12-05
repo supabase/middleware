@@ -30,9 +30,11 @@ export {
   isContext,
   runtimeName,
   seedContext,
+  waitUntil,
 } from './core/runtime.js'
 export type {
   BaseContext,
+  ExecutionContextLike,
   FetchHandler,
   Handler,
   RuntimeName,
