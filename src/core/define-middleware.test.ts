@@ -84,7 +84,7 @@ describe('defineMiddleware', () => {
     seedContext({}) // clear the stash so other tests see a clean slate
   })
 
-  it('warns (does not throw) and ignores a third fetch argument (exec context)', async () => {
+  it('accepts a third fetch argument (exec context) without warning or leaking it into ctx', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     try {
       const fetchHandler = withGreeting(async (_req, ctx) =>
@@ -96,10 +96,11 @@ describe('defineMiddleware', () => {
         fetchHandler as (req: Request, ...a: unknown[]) => Promise<Response>
       )(new Request('http://localhost/'), { SECRET: 's' }, { waitUntil() {} })
 
-      // Proceeds normally; the env (arg 2) still does not leak into ctx, and the
-      // execution context (arg 3) is ignored rather than throwing.
+      // Neither the env (arg 2) nor the execution context (arg 3) becomes a
+      // ctx key; the execution context is reachable only through waitUntil.
       expect(res.status).toBe(200)
       expect(await res.json()).toEqual({ keys: ['greeting'] })
+      expect(warn).not.toHaveBeenCalled()
     } finally {
       warn.mockRestore()
     }

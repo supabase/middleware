@@ -3,20 +3,6 @@ import type { BaseContext } from './runtime.js'
 import { bufferRequest, isContext, seedContext } from './runtime.js'
 
 /**
- * Warn (once per process) that a host passed a third `fetch` argument — the
- * Workers `ExecutionContext` (`waitUntil` / `passThroughOnException`) — which is
- * not honored. The request still proceeds; only the execution context is ignored.
- */
-let warnedThirdArg = false
-function warnUnhonoredThirdArg(): void {
-  if (warnedThirdArg) return
-  warnedThirdArg = true
-  console.warn(
-    'middleware: a third fetch argument (the Workers ExecutionContext / waitUntil) was supplied but is not honored; it will be ignored. Supported entry signatures are (request) and (request, env).',
-  )
-}
-
-/**
  * Defines a middleware.
  *
  * `run` sees the inbound `Request` and the upstream context. It either
@@ -166,12 +152,11 @@ export function defineMiddleware<
         upstream = maybeCtx
       } else {
         // Entry call. A third positional argument is the host's execution
-        // context (the Cloudflare Workers `ExecutionContext` — `waitUntil` /
-        // `passThroughOnException`). We don't honor it; warn once rather than
-        // silently dropping it, and continue (the Deno target never passes one).
-        if (rest.length > 0) warnUnhonoredThirdArg()
+        // context (the Cloudflare Workers `ExecutionContext`). It rides the
+        // seeded context behind a symbol for `waitUntil`; the Deno target never
+        // passes one.
         workingReq = req.body ? bufferRequest(req) : req
-        upstream = seedContext(maybeCtx)
+        upstream = seedContext(maybeCtx, rest[0])
       }
 
       const runInner = handler

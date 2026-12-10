@@ -153,21 +153,107 @@ export type FetchHandler = (
 ) => Promise<Response>
 
 /**
+ * Carries the host's execution context on a seeded context. Like
+ * {@link CONTEXT_MARK} it is a symbol, so it flows through every
+ * `{ ...upstream }` merge and stays invisible to `Object.keys` and to the type.
+ * It rides the context rather than module scope because, unlike Workers
+ * bindings, an execution context is different for every request.
+ */
+const EXECUTION_CONTEXT = Symbol.for('@supabase/middleware:execution-context')
+
+/**
+ * The part of a host's execution context this package uses: the Cloudflare
+ * Workers `ExecutionContext`, or any object with a `waitUntil` method.
+ *
+ * @category Types
+ */
+export interface ExecutionContextLike {
+  waitUntil(promise: Promise<unknown>): void
+}
+
+function isExecutionContext(value: unknown): value is ExecutionContextLike {
+  return (
+    !!value &&
+    typeof value === 'object' &&
+    typeof (value as ExecutionContextLike).waitUntil === 'function'
+  )
+}
+
+/**
  * Seed a fresh base context for an entry call, capturing the host's second
  * `fetch` argument (a Workers `env`, a Deno `ServeHandlerInfo`, …) as the
  * module-scoped platform env for {@link getEnv}. The platform value itself is
  * never merged into `ctx`.
+ *
+ * The optional third `fetch` argument, the host's execution context (the
+ * Workers `ExecutionContext`), is kept on the seeded context behind a symbol so
+ * {@link waitUntil} can reach it from any layer. It is not a `ctx` key either.
+ *
+ * A host without a bindings argument can pass its execution context second, as
+ * Next.js does with the `proxy(request, event)` event. A second argument with a
+ * `waitUntil` method is therefore taken as the execution context and is not
+ * captured as the platform env.
  *
  * Public so a host embedding the engine (e.g. `@supabase/server`) can mint a
  * valid upstream context and spread its own keys onto it.
  *
  * @category Composition
  */
-export function seedContext(platformArg?: unknown): BaseContext {
+export function seedContext(
+  platformArg?: unknown,
+  executionContext?: unknown,
+): BaseContext {
+  // Bindings never carry a `waitUntil` function, so an object that does is the
+  // host's execution context in the second position.
+  if (
+    !isExecutionContext(executionContext) &&
+    isExecutionContext(platformArg)
+  ) {
+    executionContext = platformArg
+    platformArg = undefined
+  }
   if (platformArg && typeof platformArg === 'object') {
     platformEnv = platformArg as Record<string, unknown>
   }
-  return { [CONTEXT_MARK]: true }
+  const ctx: Record<symbol, unknown> = { [CONTEXT_MARK]: true }
+  if (isExecutionContext(executionContext)) {
+    ctx[EXECUTION_CONTEXT] = executionContext
+  }
+  return ctx
+}
+
+/**
+ * Keep the request alive until `promise` settles, without delaying the
+ * response: flushing telemetry, writing an audit log, revalidating a cache.
+ *
+ * When the host passed an execution context, as the third `fetch` argument (the
+ * Cloudflare Workers `ExecutionContext`) or as the second (the Next.js `proxy`
+ * event), this calls its `waitUntil`. Otherwise
+ * the promise runs unattached and a rejection is logged instead of surfacing as
+ * an unhandled rejection, so a middleware or handler can call it on any host.
+ * Hosts that end the invocation with the response (most serverless functions
+ * without an execution context) may stop the work early in that case.
+ *
+ * Pass the `ctx` the middleware or handler received:
+ *
+ * ```ts
+ * async (req, ctx) => {
+ *   waitUntil(ctx, sendAnalytics(req))
+ *   return new Response('ok')
+ * }
+ * ```
+ *
+ * @category Environment
+ */
+export function waitUntil(ctx: BaseContext, promise: Promise<unknown>): void {
+  const executionContext = (ctx as Record<symbol, unknown>)[EXECUTION_CONTEXT]
+  if (isExecutionContext(executionContext)) {
+    executionContext.waitUntil(promise)
+    return
+  }
+  Promise.resolve(promise).catch((error: unknown) => {
+    console.error('middleware: a waitUntil promise rejected', error)
+  })
 }
 
 /**

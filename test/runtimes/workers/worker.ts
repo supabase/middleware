@@ -6,6 +6,7 @@ import {
   isContext,
   pipeline,
   runtimeName,
+  waitUntil,
 } from '@supabase/middleware'
 
 // On Workers, `getEnv` has nothing to read before the first request.
@@ -23,15 +24,32 @@ const probe = defineMiddleware<
   }),
 })
 
+// Set by a waitUntil promise that settles after the response is built, to show
+// the execution context reached the handler.
+let backgroundRan = false
+
 export default {
-  fetch: pipeline([probe()], async (_req, ctx) =>
-    Response.json({
+  fetch: pipeline([probe()], async (req, ctx) => {
+    if (new URL(req.url).pathname === '/background') {
+      const ran = backgroundRan
+      waitUntil(
+        ctx,
+        Promise.resolve().then(() => {
+          backgroundRan = true
+        }),
+      )
+      // The real ExecutionContext rides the seeded context behind this symbol.
+      const attached =
+        Symbol.for('@supabase/middleware:execution-context') in ctx
+      return Response.json({ ran, attached })
+    }
+    return Response.json({
       runtime: runtimeName,
       atModuleLoad,
       env: getEnv('WM_RUNTIME_TEST') ?? null,
       upstreamKeys: ctx.probe.upstreamKeys,
       handlerKeys: Object.keys(ctx),
       isCtx: ctx.probe.isCtx,
-    }),
-  ),
+    })
+  }),
 }
