@@ -17,7 +17,7 @@
  * @packageDocumentation
  */
 
-import type { NoConflict } from './define-middleware.js'
+import type { BaseConstraint, NoConflict } from './define-middleware.js'
 import { isContext } from './runtime.js'
 import type { BaseContext } from './runtime.js'
 import type { AnyEntry, ConfigArgs, Entry } from './types.js'
@@ -90,7 +90,7 @@ export interface Composite<
   // type; `NoInfer` keeps the handler argument a dead inference site so the
   // push chains through any nesting depth. See `Middleware` for the full
   // reasoning — this is the record-valued twin of that overload.
-  <Base extends In & BaseContext>(
+  <Base extends BaseConstraint<In>>(
     ...args: CompositeArgs<
       Config,
       NoConflict<
@@ -106,7 +106,7 @@ export interface Composite<
   // `{ [K in Key]?: Contribution }` constraint that keeps `Omit` honest: a
   // requirement whose type disagrees with what we contribute is not discharged.
   <
-    Base extends In & BaseContext,
+    Base extends BaseConstraint<In>,
     Ctx extends BaseContext & Partial<Contributes> = BaseContext,
   >(
     ...args: CompositeArgs<

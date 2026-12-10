@@ -280,11 +280,12 @@ export type IsAny<T> = boolean extends (T extends never ? true : false)
  * {@link Middleware} overloads are the nesting equivalent.
  *
  * Reuse it in a middleware with a bespoke generic signature (e.g. one that adds
- * a `Payload` type parameter) by wrapping the handler parameter and leaving the
- * `Base` constraint to `In & BaseContext`:
+ * a `Payload` type parameter) by wrapping the handler parameter. Constrain
+ * `Base` as `BaseContext` when the middleware has no prerequisites and as
+ * `In & BaseContext` when it has some, never as `Record<never, never> & …`:
  *
  * ```ts
- * <Base extends In & BaseContext>(
+ * <Base extends BaseContext>(
  *   handler: NoConflict<Key, Base, (req: Request, ctx: Base & …) => Promise<Response>>,
  * ): Produced<Base, In>
  * ```
@@ -329,6 +330,16 @@ type Produced<Base, In> = keyof In extends never
   : (req: Request, ctx: Base) => Promise<Response>
 
 /**
+ * The constraint on `Base` for prerequisites `In`. With none it is
+ * `BaseContext`, not `Record<never, never> & BaseContext`: with the latter,
+ * TypeScript skips checking a handler whose optional `ctx` declares an optional
+ * key against `NoInfer<Base> & …`, so a contradicting key type compiles.
+ */
+export type BaseConstraint<In> = keyof In extends never
+  ? BaseContext
+  : In & BaseContext
+
+/**
  * The argument list of a produced middleware. When `Config` admits `undefined`
  * — a config-less middleware, typed `void` or `undefined` — the leading
  * `config` argument may be dropped (`withFoo(handler)`), so no `undefined`
@@ -345,7 +356,7 @@ type MiddlewareArgs<Config, Handler> = undefined extends Config
  * Three call signatures:
  * - **Handler (cascade)** — `mw(config, handler)` (or `mw(handler)`) returns the
  *   produced fetch handler, with `Base` pushed *inward* from the contextual type
- *   of the call's return. `Base` is constrained to `In & BaseContext` for
+ *   of the call's return. `Base` is constrained by `In` (see `BaseConstraint`) for
  *   prerequisite enforcement, and the handler parameter is wrapped in
  *   {@link NoConflict} for collision detection — both surface at the call site.
  * - **Handler (propagation)** — the same call when the wrapped handler declares
@@ -390,7 +401,7 @@ export interface Middleware<
   // `NoInfer` is a TypeScript 5.4 intrinsic and it is emitted into the published
   // `.d.ts`, so it sets the consumer TypeScript floor (documented under
   // Requirements in the root README). Replacing it means replacing that floor.
-  <Base extends In & BaseContext>(
+  <Base extends BaseConstraint<In>>(
     ...args: MiddlewareArgs<
       Config,
       NoConflict<
@@ -428,7 +439,7 @@ export interface Middleware<
   // makes the requirement's type checked against `Contribution` where the key is
   // present, and is vacuous where it isn't.
   <
-    Base extends In & BaseContext,
+    Base extends BaseConstraint<In>,
     Ctx extends BaseContext & { [K in Key]?: Contribution } = BaseContext,
   >(
     ...args: MiddlewareArgs<
