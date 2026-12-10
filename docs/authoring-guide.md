@@ -1436,7 +1436,7 @@ Consumers import `withRequestLog` and see only the interface. Export it from
 
 These are specific to hand-written signatures, separate from the guide's
 [rules](#rules) for every middleware.
-[`@supabase/middleware-openfeature`](https://github.com/supabase/middleware-openfeature)
+[`@supabase-labs/middleware-openfeature`](https://github.com/supabase/middleware-openfeature)
 was built against this guide, and its signature got three of these wrong on the
 first pass. The type tests at the end of this variant pin each one.
 
@@ -1741,7 +1741,7 @@ blanket one. `@openfeature/server-sdk` loads on Deno and on the Supabase Edge
 Runtime; Cloudflare Workers needs the `nodejs_compat` flag. Say so in your
 README rather than leaving the dependency implicit.
 
-[`@supabase/middleware-openfeature`](https://github.com/supabase/middleware-openfeature)
+[`@supabase-labs/middleware-openfeature`](https://github.com/supabase/middleware-openfeature)
 is the shipped instance of this pattern: a four-method `FlagClient`, a
 types-only dependency on `@openfeature/core`, and the structural type test
 above against the real `Client`.
