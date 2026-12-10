@@ -74,8 +74,8 @@ as for anyone else's:
 [`@supabase-labs/middleware-openfeature`](https://github.com/supabase/middleware-openfeature)
 is one.
 
-This repository ships the composition primitives and two worked examples,
-`withCors` and `withFeatureFlag`. It takes no new middleware.
+This repository ships the composition primitives and three worked examples:
+`withFeatureFlag`, `withCors` and `withTiming`. It takes no new middleware.
 
 [`@supabase/server`](https://github.com/supabase/server) holds the middleware
 Supabase maintains: `withSupabase`, `withSupabaseClient`, `withPostgresClient`,
@@ -1752,68 +1752,86 @@ When a concern is genuinely two-sided, write `run` as an `async function*`.
 `yield` is the seam: code before it is the request phase, the `yield` expression
 resolves to the downstream `Response`, and code after it is the response phase.
 
+The built-in [`withTiming`](../src/middleware/timing/with-timing.ts) is the
+example. It starts a clock and hands the handler `ctx.timing`, whose `mark()`
+ends the pipeline entry and whose `measure(name, fn)` times calls such as
+database queries. Once the handler's response comes back, it writes what was
+recorded to `Server-Timing`. Its `run`:
+
 ```ts
-// src/with-timing.ts
-import { defineMiddleware } from '@supabase/middleware'
-import type { Middleware } from '@supabase/middleware'
+run: (config) => {
+  // Outside the generator: runs once, when the stack is built.
+  const pipelineMetric = config?.pipelineMetric ?? 'mw'
+  assertMetricName(pipelineMetric)
 
-/** Per-instance configuration for {@link withTiming}. */
-export interface WithTimingConfig {
-  /** Metric name used in the `Server-Timing` header. @defaultValue `'total'` */
-  metric?: string
-}
+  // Inside: runs per request, so this state is per request.
+  return async function* () {
+    const startedAt = performance.now() // request phase
+    let pipelineDur: number | undefined
+    const measured = new Map<string, { dur: number; calls: number }>()
 
-/** Shape contributed at `ctx.timing`. */
-export interface TimingContribution {
-  /** When the request entered this middleware, from `performance.now()`. */
-  startedAt: number
-}
+    const timing: TimingContribution = {
+      mark() {
+        pipelineDur ??= performance.now() - startedAt
+      },
+      async measure(name, fn) {
+        assertMetricName(name)
+        const start = performance.now()
+        try {
+          return await fn()
+        } finally {
+          const entry = measured.get(name) ?? { dur: 0, calls: 0 }
+          entry.dur += performance.now() - start
+          entry.calls += 1
+          measured.set(name, entry)
+        }
+      },
+    }
 
-/**
- * Times the request and stamps a `Server-Timing` header on the way out.
- *
- * Genuinely two-sided, so `run` is an `async function*`: code before the
- * `yield` is the request phase, the `yield` expression resolves to the
- * downstream `Response`, and code after it is the response phase.
- */
-export const withTiming: Middleware<
-  'timing',
-  WithTimingConfig | undefined,
-  Record<never, never>,
-  TimingContribution
-> = defineMiddleware<
-  'timing',
-  WithTimingConfig | undefined,
-  Record<never, never>,
-  TimingContribution
->({
-  key: 'timing',
-  run: (config) =>
-    async function* () {
-      const metric = config?.metric ?? 'total'
-      const startedAt = performance.now() // request phase
+    // Contribute, then suspend. The rest of the stack runs.
+    const response = yield { timing }
 
-      // Contribute, then suspend. The rest of the stack runs.
-      const response = yield { timing: { startedAt } }
+    // Response phase.
+    const entries: string[] = []
+    if (pipelineDur !== undefined) {
+      entries.push(`${pipelineMetric};dur=${ms(pipelineDur)}`)
+    }
+    for (const [name, { dur, calls }] of measured) {
+      const desc = calls === 1 ? '1 call' : `${calls} calls`
+      entries.push(`${name};dur=${ms(dur)};desc="${desc}"`)
+    }
+    if (entries.length === 0) return response
+    if (response.status < 200 || response.status > 599) return response
 
-      // Response phase. Copy the headers so an immutable response is handled.
-      const headers = new Headers(response.headers)
-      headers.append(
-        'Server-Timing',
-        `${metric};dur=${(performance.now() - startedAt).toFixed(1)}`,
-      )
-      return new Response(response.body, {
-        status: response.status,
-        statusText: response.statusText,
-        headers,
-      })
-    },
-})
+    // Copy the headers so an immutable response is handled.
+    const headers = new Headers(response.headers)
+    headers.append('Server-Timing', entries.join(', '))
+    return new Response(response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    })
+  }
+},
 ```
 
-Typing `Config` as `WithTimingConfig | undefined` is what makes the config
-argument optional, so consumers can write `withTiming()` as well as
-`withTiming({ metric: 'api' })`.
+A few things here carry over to any seam middleware:
+
+- **Per-request state lives inside the generator.** `run(config)` is called
+  once per stack, so anything above the `return` is shared by every request.
+  Validate config there, so a bad value fails at startup.
+- **The contribution can be a set of methods,** not just data. The handler
+  calls back into the middleware through it, and the response phase reads what
+  it recorded.
+- **The middleware can't see where the handler starts.** Placed first, it times
+  everything after it as one span, so the handler marks the boundary itself.
+- **Pass through what you didn't change.** With nothing recorded it returns the
+  downstream response as is, and it leaves alone statuses the `Response`
+  constructor can't rebuild (`Response.error()`'s 0, a WebSocket 101).
+
+`withTiming` types its `Config` as `WithTimingConfig | undefined`, which is what
+makes the config argument optional: consumers can write `withTiming()` as well
+as `withTiming({ pipelineMetric: 'setup' })`.
 
 Rules for the seam:
 
@@ -1827,8 +1845,8 @@ Rules for the seam:
 - Returning nothing passes the downstream response through untouched.
 
 The runtime picks the path from what the body returns, so the plain `async` case
-is unaffected. [`withCors`](../src/middleware/cors/with-cors.ts) is the
-built-in worked example: it answers preflight with a `return` before the
+is unaffected. [`withCors`](../src/middleware/cors/with-cors.ts) is the other
+built-in seam middleware: it answers preflight with a `return` before the
 `yield`, and stamps headers after.
 
 ## Variant: bundling middleware into one
@@ -1960,5 +1978,7 @@ as any other nested stack.
   request-side worked example.
 - [`cors`](../src/middleware/cors/README.md) — the built-in response-seam
   worked example.
+- [`timing`](../src/middleware/timing/README.md) — the built-in response-seam
+  worked example whose contribution the handler calls back into.
 - [Adding a middleware to this repository](../src/middleware/README.md) — for
   built-ins rather than standalone packages.

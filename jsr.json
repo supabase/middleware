@@ -4,7 +4,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./feature-flag": "./src/middleware/feature-flag/index.ts",
-    "./cors": "./src/middleware/cors/index.ts"
+    "./cors": "./src/middleware/cors/index.ts",
+    "./timing": "./src/middleware/timing/index.ts"
   },
   "imports": {
     "std-env": "npm:std-env@^4.2.0"

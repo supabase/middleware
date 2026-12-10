@@ -156,3 +156,4 @@ export default {
 - [Authoring guide](../../docs/authoring-guide.md) — write your own middleware.
 - [`feature-flag/`](../middleware/feature-flag/README.md) — the worked example (request-side).
 - [`cors/`](../middleware/cors/README.md) — the worked example of the response seam (`async function*`).
+- [`timing/`](../middleware/timing/README.md) — a response-seam middleware whose contribution the handler calls back into.

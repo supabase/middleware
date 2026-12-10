@@ -50,6 +50,16 @@
         "default": "./dist/middleware/cors/index.cjs"
       }
     },
+    "./timing": {
+      "import": {
+        "types": "./dist/middleware/timing/index.d.mts",
+        "default": "./dist/middleware/timing/index.mjs"
+      },
+      "require": {
+        "types": "./dist/middleware/timing/index.d.cts",
+        "default": "./dist/middleware/timing/index.cjs"
+      }
+    },
     "./package.json": "./package.json"
   },
   "main": "./dist/index.cjs",
