@@ -12,3 +12,10 @@ it('the built engine serves a pipeline inside workerd', async () => {
     isCtx: true,
   })
 })
+
+it('hands waitUntil work to the Workers ExecutionContext', async () => {
+  const first = await SELF.fetch('http://example.com/background')
+  expect(await first.json()).toEqual({ ran: false, attached: true })
+  const second = await SELF.fetch('http://example.com/background')
+  expect(await second.json()).toEqual({ ran: true, attached: true })
+})

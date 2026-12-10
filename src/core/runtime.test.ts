@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import {
   bufferRequest,
@@ -6,8 +6,10 @@ import {
   isContext,
   runtimeName,
   seedContext,
+  waitUntil,
 } from './runtime.js'
 import { defineMiddleware } from './define-middleware.js'
+import { defineComposite } from './define-composite.js'
 import { pipeline } from './pipeline.js'
 
 describe('importable env access (getEnv)', () => {
@@ -113,5 +115,101 @@ describe('bufferRequest (host entry points)', () => {
     const app = pipeline([buffered, peek()], readTwice)
     const res = await app(post())
     expect(await res.json()).toEqual({ peek: '{"a":1}', handler: '{"a":1}' })
+  })
+})
+
+describe('waitUntil', () => {
+  const withA = defineMiddleware<'a', void, Record<never, never>, number>({
+    key: 'a',
+    run: () => async (_req, ctx) => {
+      waitUntil(ctx, Promise.resolve('from-middleware'))
+      return { a: 1 }
+    },
+  })
+  const withB = defineMiddleware<'b', void, Record<never, never>, number>({
+    key: 'b',
+    run: () => async () => ({ b: 2 }),
+  })
+
+  type Fetch = (req: Request, ...args: unknown[]) => Promise<Response>
+
+  it("hands promises from every layer to the host's execution context", async () => {
+    const promises: Promise<unknown>[] = []
+    const executionContext = {
+      waitUntil(promise: Promise<unknown>) {
+        // Called as a method, so a host that needs `this` (workerd) works.
+        expect(this).toBe(executionContext)
+        promises.push(promise)
+      },
+    }
+    const app = pipeline(
+      [withA(), defineComposite({ build: () => [withB()] as const })()],
+      async (_req, ctx) => {
+        waitUntil(ctx, Promise.resolve('from-handler'))
+        return Response.json(Object.keys(ctx))
+      },
+    ) as Fetch
+
+    const res = await app(
+      new Request('http://localhost/'),
+      {},
+      executionContext,
+    )
+
+    expect(await res.json()).toEqual(['a', 'b'])
+    expect(await Promise.all(promises)).toEqual([
+      'from-middleware',
+      'from-handler',
+    ])
+  })
+
+  it('keeps execution contexts apart across concurrent requests', async () => {
+    const seen: string[] = []
+    const app = pipeline([withB()], async (req, ctx) => {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      waitUntil(ctx, Promise.resolve(new URL(req.url).pathname))
+      return new Response()
+    }) as Fetch
+    const contextFor = (name: string) => ({
+      waitUntil: (promise: Promise<unknown>) => {
+        void promise.then((value) => seen.push(`${name}:${String(value)}`))
+      },
+    })
+
+    await Promise.all([
+      app(new Request('http://localhost/one'), {}, contextFor('one')),
+      app(new Request('http://localhost/two'), {}, contextFor('two')),
+    ])
+    await Promise.resolve()
+
+    expect(seen.sort()).toEqual(['one:/one', 'two:/two'])
+  })
+
+  it('runs the promise unattached and logs a rejection without an execution context', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const failure = new Error('flush failed')
+      const app = pipeline([withB()], async (_req, ctx) => {
+        waitUntil(ctx, Promise.reject(failure))
+        return new Response('ok')
+      }) as Fetch
+
+      const res = await app(new Request('http://localhost/'))
+      expect(await res.text()).toBe('ok')
+
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(error).toHaveBeenCalledWith(
+        'middleware: a waitUntil promise rejected',
+        failure,
+      )
+    } finally {
+      error.mockRestore()
+    }
+  })
+
+  it('ignores a third argument without a waitUntil method', async () => {
+    const ctx = seedContext(undefined, { passThroughOnException() {} })
+    expect(Object.keys(ctx)).toEqual([])
+    expect(() => waitUntil(ctx, Promise.resolve())).not.toThrow()
   })
 })
