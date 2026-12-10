@@ -6,7 +6,8 @@ import { defineMiddleware } from './define-middleware.js'
 import type { NoConflict } from './define-middleware.js'
 import { pipeline } from './pipeline.js'
 import type { BaseContext, FetchHandler } from './runtime.js'
-import { getEnv, seedContext } from './runtime.js'
+import { getEnv } from './env.js'
+import { seedContext } from './runtime.js'
 import type { Conflict, SingleKeyEntry } from './types.js'
 
 const innerOk = async () => Response.json({ ok: true })

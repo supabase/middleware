@@ -153,10 +153,12 @@ Environment access is a plain import — middleware never reach for `Deno.env` /
 import { getEnv, runtimeName } from '@supabase/middleware'
 
 getEnv('SUPABASE_DB_URL') // string | undefined, resolved per host
-runtimeName // 'node' | 'deno' | 'bun' | 'workerd' | … ('' when unknown) — via std-env
+runtimeName // 'node' | 'deno' | 'bun' | 'workerd' | … ('' when unknown), std-env's detection
 ```
 
-Host detection is delegated to [`std-env`](https://github.com/unjs/std-env) (which tracks the WinterCG Runtime Keys proposal), once at module load. On Cloudflare Workers, env bindings are not ambient — they arrive per request as the second `fetch` argument — so the entry call captures them module-scoped and `getEnv` reads them first, falling back to the host's global env (`process.env`, `Deno.env`). One consequence: on Workers, `getEnv` returns `undefined` at module top level, before the first request.
+Host detection follows [`std-env`](https://github.com/unjs/std-env) (which tracks the WinterCG Runtime Keys proposal): the same globals in the same order, once at module load, without importing `std-env` at runtime. On Cloudflare Workers, env bindings are not ambient — they arrive per request as the second `fetch` argument — so the entry call captures them module-scoped and `getEnv` reads them first, falling back to the host's global env (`process.env`, `Deno.env`). One consequence: on Workers, `getEnv` returns `undefined` at module top level, before the first request.
+
+`getEnv` reads `process.env` by a computed key, so a bundler cannot tell which variable it reads. Next.js 16.5 and later drop cross-deployment durability for a `"use cache"` function whose module graph contains such a read. The read lives in its own module, so only code that imports `getEnv` carries it: `pipeline`, `defineMiddleware` and the built-in middleware do not. Code inside a durable cache entry that needs one known variable can read it by its literal name (`process.env.SUPABASE_URL`), which Next.js tracks as part of the cache key.
 
 Supported entry signatures are **`(request)`** and **`(request, env)`**. A third `fetch` argument — the Workers `ExecutionContext` (`waitUntil` / `passThroughOnException`) — is **not honored**: it's ignored with a one-time `console.warn`. The Deno target never passes one.
 

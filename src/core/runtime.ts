@@ -3,7 +3,7 @@
  *
  * Reading configuration differs per host — `Deno.env.get` on Deno, `process.env`
  * on Node/Bun, a per-request bindings object on Cloudflare Workers.
- * {@link getEnv} normalizes that to a single importable function:
+ * `getEnv` normalizes that to a single importable function:
  *
  * ```ts
  * import { getEnv } from '@supabase/middleware'
@@ -11,14 +11,18 @@
  * getEnv('SUPABASE_DB_URL') // string | undefined, resolved per host
  * ```
  *
- * Host detection is delegated to [`std-env`](https://github.com/unjs/std-env)
- * (which tracks the WinterCG Runtime Keys proposal) — {@link runtimeName}
- * re-exports its detected name. On Workers, env bindings are not ambient: they
- * arrive per request as the second `fetch` argument. The entry call captures
- * that object module-scoped (see {@link seedContext}), and {@link getEnv} reads
- * it first before falling back to the host's global env. The one consequence:
- * on Workers, `getEnv` returns `undefined` at module top level, before the
- * first request has been seen.
+ * Host detection follows [`std-env`](https://github.com/unjs/std-env) (which
+ * tracks the WinterCG Runtime Keys proposal): {@link runtimeName} uses the same
+ * globals in the same order and the same `RuntimeName` union. The check is
+ * inlined rather than imported, because `std-env` reads `process.env` by
+ * computed key when it loads (`env.ts` explains why that matters).
+ *
+ * On Workers, env bindings are not ambient: they arrive per request as the
+ * second `fetch` argument. The entry call captures that object module-scoped
+ * (see {@link seedContext}), and `getEnv` (in `env.ts`) reads it first before
+ * falling back to the host's global env. The one consequence: on Workers,
+ * `getEnv` returns `undefined` at module top level, before the first request
+ * has been seen.
  *
  * There is **no wrapper step**. A composed stack is used directly as the
  * runtime's `fetch` handler (`export default { fetch: withFoo(config, handler) }`).
@@ -35,19 +39,39 @@
  * @packageDocumentation
  */
 
-import { env as stdEnv, isDeno, runtime } from 'std-env'
 import type { RuntimeName } from 'std-env'
 
 export type { RuntimeName } from 'std-env'
 
 /**
- * The host's detected runtime name, re-exported from `std-env` (WinterCG
- * Runtime Keys: `'node' | 'deno' | 'bun' | 'workerd' | 'edge-light' | …`, or
- * `''` when unknown). Detected once at module load.
+ * Detect the host the way `std-env` does: the same globals, checked in the same
+ * order, with no environment reads. Importing `std-env` itself would pull its
+ * module-level `process.env` reads into every graph that imports this package.
+ */
+function detectRuntime(): RuntimeName {
+  const g = globalThis as {
+    navigator?: { userAgent?: string }
+    process?: { versions?: { node?: string } }
+  }
+  if ('Netlify' in g) return 'netlify'
+  if ('EdgeRuntime' in g) return 'edge-light'
+  if (g.navigator?.userAgent === 'Cloudflare-Workers') return 'workerd'
+  if ('fastly' in g) return 'fastly'
+  if ('Deno' in g) return 'deno'
+  if ('Bun' in g) return 'bun'
+  if (g.process?.versions?.node) return 'node'
+  return ''
+}
+
+/**
+ * The host's detected runtime name, using `std-env`'s detection order and its
+ * `RuntimeName` type (WinterCG Runtime Keys: `'node' | 'deno' | 'bun' |
+ * 'workerd' | 'edge-light' | …`, or `''` when unknown). Detected once at
+ * module load.
  *
  * @category Environment
  */
-export const runtimeName: RuntimeName = runtime
+export const runtimeName: RuntimeName = detectRuntime()
 
 /**
  * Platform-provided bindings, captured module-scoped from the entry call. On
@@ -58,34 +82,14 @@ export const runtimeName: RuntimeName = runtime
 let platformEnv: Record<string, unknown> | undefined
 
 /**
- * Resolve an environment value the same way regardless of host, so middleware
- * never branch on `Deno` vs `process` vs a Workers bindings object.
+ * Read a string binding from the platform object captured at the entry call.
+ * Internal: `getEnv` (in `env.ts`) consults it before the host env.
  *
- * Resolution order:
- * 1. the platform object captured at the entry call (Workers bindings),
- * 2. `process.env` where a `process` global exists (Node, Bun, Deno 2,
- *    Workers with `nodejs_compat`), via `std-env`,
- * 3. `Deno.env.get` on Deno hosts without a populated `process.env`.
- *
- * On Workers, bindings are per-request, so this returns `undefined` at module
- * top level until the first request has been handled.
- *
- * @category Environment
+ * @internal
  */
-export function getEnv(key: string): string | undefined {
-  if (platformEnv) {
-    const bound = platformEnv[key]
-    if (typeof bound === 'string') return bound
-  }
-  const fromStd = stdEnv[key]
-  if (fromStd !== undefined) return fromStd
-  if (isDeno) {
-    const deno = (
-      globalThis as { Deno?: { env?: { get(k: string): string | undefined } } }
-    ).Deno
-    return deno?.env?.get(key)
-  }
-  return undefined
+export function getPlatformBinding(key: string): string | undefined {
+  const bound = platformEnv?.[key]
+  return typeof bound === 'string' ? bound : undefined
 }
 
 /**
@@ -155,7 +159,7 @@ export type FetchHandler = (
 /**
  * Seed a fresh base context for an entry call, capturing the host's second
  * `fetch` argument (a Workers `env`, a Deno `ServeHandlerInfo`, …) as the
- * module-scoped platform env for {@link getEnv}. The platform value itself is
+ * module-scoped platform env for `getEnv`. The platform value itself is
  * never merged into `ctx`.
  *
  * Public so a host embedding the engine (e.g. `@supabase/server`) can mint a
