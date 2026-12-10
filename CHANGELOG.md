@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.0](https://github.com/supabase/middleware/compare/middleware-v1.0.0...middleware-v1.1.0) (2026-12-10)
+
+
+### Features
+
+* add withTiming middleware ([#71](https://github.com/supabase/middleware/issues/71)) ([59ded24](https://github.com/supabase/middleware/commit/59ded24646e9f27ba9722fa14eace78cb9f610c4))
+
 ## [1.0.0](https://github.com/supabase/middleware/compare/middleware-v0.6.0...middleware-v1.0.0) (2026-09-29)
 
 
