@@ -15,6 +15,7 @@ describe('public API surface', () => {
   it('package root', () => {
     expect(Object.keys(root).sort()).toEqual([
       'bufferRequest',
+      'bufferRequestInPlace',
       'defineComposite',
       'defineMiddleware',
       'getEnv',
@@ -28,6 +29,7 @@ describe('public API surface', () => {
   it('core subpath', () => {
     expect(Object.keys(core).sort()).toEqual([
       'bufferRequest',
+      'bufferRequestInPlace',
       'defineComposite',
       'defineMiddleware',
       'getEnv',

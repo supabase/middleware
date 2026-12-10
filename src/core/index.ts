@@ -27,6 +27,7 @@ export { pipeline } from './pipeline.js'
 export type { ValidateEntries } from './pipeline.js'
 export {
   bufferRequest,
+  bufferRequestInPlace,
   getEnv,
   isContext,
   runtimeName,
